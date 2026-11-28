@@ -2935,7 +2935,7 @@ void ApplyPreset(const chompi::BowlsPreset& p, bool boot)
     const PlayMode target_mode = static_cast<PlayMode>(p.mode);
     if(boot)
         play_modes.Init(target_mode);
-    else if(play_modes.SetMode(target_mode))
+    else if(play_modes.SetModeFromPreset(target_mode))
     {
         midi_rub_level_[bowls::kDin] = 0.0f;
         midi_rub_level_[bowls::kUsb] = 0.0f;

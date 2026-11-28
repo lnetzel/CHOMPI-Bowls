@@ -524,8 +524,37 @@ void TestIndependentLatches()
           "M10e entering Split clears both latches", "");
 }
 
-// -- M6: leaving Rimming -----------------------------------------------------
+void TestPresetModePreservesLatches()
+{
+    PlayModes rimming;
+    rimming.Init(PlayMode::kRimming);
+    rimming.KeyDown(3, false);
+    rimming.LoopPressed();
+    rimming.KeyUp(3);
+    Check(!rimming.SetModeFromPreset(PlayMode::kStrikes)
+              && rimming.Mode() == PlayMode::kRimming
+              && rimming.LatchEnabled() && rimming.Latched(3)
+              && rimming.PadOn(3),
+          "Preset load preserves Rimming mode and LOOP latch", "");
 
+    PlayModes strikes;
+    strikes.Init(PlayMode::kStrikes);
+    strikes.KeyDown(4, false);
+    strikes.PlayPressed();
+    strikes.KeyUp(4);
+    Check(!strikes.SetModeFromPreset(PlayMode::kRimming)
+              && strikes.Mode() == PlayMode::kStrikes
+              && strikes.StrikeLatchEnabled() && strikes.StrikeLatched(4),
+          "Preset load preserves Strikes mode and PLAY latch", "");
+
+    PlayModes unlatched;
+    unlatched.Init(PlayMode::kStrikes);
+    Check(unlatched.SetModeFromPreset(PlayMode::kRimming)
+              && unlatched.Mode() == PlayMode::kRimming,
+          "Preset load applies saved mode when no latch is enabled", "");
+}
+
+// -- M6: leaving Rimming -----------------------------------------------------
 void TestModeExit()
 {
     PlayModes sm;
@@ -749,6 +778,7 @@ int main()
     TestStrikeLatch();
     TestStrikeArpeggioModes();
     TestIndependentLatches();
+    TestPresetModePreservesLatches();
     TestModeExit();
     TestSteals();
     TestLatchedVoiceProtection();

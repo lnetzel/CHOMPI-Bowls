@@ -60,6 +60,8 @@ SHIFT.
 
 Changes remain in memory until saved. Presets use schema v1; existing
 presets without a reverb-decay value load with the 3.4-second default.
+When either LOOP or PLAY latch is enabled, loading a preset applies its
+settings but keeps the selected play mode and latch state.
 Each per-key setting is stored as three arrays of 25 values (`strikes`,
 `rimming`, `split`), ordered from C3 to C5. To edit a file, save the
 slot, power off, edit the JSON, safely eject the card, and reboot.

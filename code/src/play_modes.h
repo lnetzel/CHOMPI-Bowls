@@ -629,6 +629,15 @@ class PlayModes
         return true;
     }
 
+    /** Preset loads follow the saved mode unless either latch is enabled;
+     *  then preserve the selected mode and all latch state. */
+    bool SetModeFromPreset(PlayMode target)
+    {
+        if(latch_enabled_ || strike_latch_enabled_)
+            return false;
+        return SetMode(target);
+    }
+
     /** CC 83 LOOP setter (idempotent, inert outside Rimming): enabling
      *  captures the currently held sounding pads of every source;
      *  disabling drops latched-only claims (held/sustained notes keep
