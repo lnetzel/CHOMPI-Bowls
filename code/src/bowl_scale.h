@@ -43,7 +43,7 @@ constexpr int kModeShortcutKey[kPlayModeCount] = {
 };
 
 constexpr int kKeyCount = 25; // C3..C5
-constexpr float kMinPitchHz = 40.0f;
+constexpr float kMinPitchHz = 0.0f;
 constexpr float kMaxPitchHz = 10000.0f;
 
 // The 12 Split-mode bowls, lowest to highest.

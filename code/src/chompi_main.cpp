@@ -174,7 +174,8 @@ struct Params
     // volume (16 = unity), direct fundamental pitch in millihertz,
     // resonance character (profile 0..4), brightness and decay are
     // independent for each physical key in each mode. Encoders 1-3 edit
-    // the current mode's bank for the selected (last played) key.
+    // the selected key, or copy its resulting value across the active
+    // mode's key bank while SHIFT is held (except pan and tuning).
     std::atomic<int>      pan_ticks[bowls::kPlayModeCount][bowls::kKeyCount];
     std::atomic<int>      bowl_vol_ticks[bowls::kPlayModeCount][bowls::kKeyCount];
     std::atomic<uint32_t> pitch_millihz[bowls::kPlayModeCount][bowls::kKeyCount];
@@ -1656,11 +1657,14 @@ void ApplyControls()
         {
             // Per-bowl volume: rides the ringing voice live (smoothed
             // inside the voice, like the pan gains).
-            SetBowlVolTicks(cur_mode, key,
-                            params.bowl_vol_ticks[cur_mode][key].load(
-                                std::memory_order_relaxed)
-                                + enc1_inc,
-                            now);
+            const int ticks
+                = params.bowl_vol_ticks[cur_mode][key].load(
+                      std::memory_order_relaxed)
+                  + enc1_inc;
+            bowls::ForSelectedOrAllModeKeys(
+                key, shift, [&](int target_key) {
+                    SetBowlVolTicks(cur_mode, target_key, ticks, now);
+                });
             ShowOverlay(Overlay::BowlVolume, now); // also at the end stops
         }
         else if(enc1_page_ == bowls::Encoder1Page::kPan)
@@ -1695,22 +1699,26 @@ void ApplyControls()
     {
         const int cur_mode = ModeIdx(play_modes.Mode());
         const int key      = last_key_[cur_mode];
-        SetBrightnessTicks(cur_mode, key,
-                           params.brightness_ticks[cur_mode][key].load(
-                               std::memory_order_relaxed)
-                               + enc2_inc,
-                           now);
+        const int ticks
+            = params.brightness_ticks[cur_mode][key].load(
+                  std::memory_order_relaxed)
+              + enc2_inc;
+        bowls::ForSelectedOrAllModeKeys(key, shift, [&](int target_key) {
+            SetBrightnessTicks(cur_mode, target_key, ticks, now);
+        });
         ShowOverlay(Overlay::Brightness, now);
     }
     else if(enc2_page_ == kEnc2PageBeat && enc2_inc != 0)
     {
         const int cur_mode = ModeIdx(play_modes.Mode());
         const int key      = last_key_[cur_mode];
-        SetBeatTicks(cur_mode, key,
-                     params.beat_ticks[cur_mode][key].load(
-                         std::memory_order_relaxed)
-                         + enc2_inc,
-                     now);
+        const int ticks
+            = params.beat_ticks[cur_mode][key].load(
+                  std::memory_order_relaxed)
+              + enc2_inc;
+        bowls::ForSelectedOrAllModeKeys(key, shift, [&](int target_key) {
+            SetBeatTicks(cur_mode, target_key, ticks, now);
+        });
         ShowOverlay(Overlay::Beat, now);
     }
 
@@ -1741,11 +1749,14 @@ void ApplyControls()
         const int key      = last_key_[cur_mode];
         if(enc3_page_ == kEnc3PageDecay)
         {
-            SetDecayTicks(cur_mode, key,
-                          params.decay_ticks[cur_mode][key].load(
-                              std::memory_order_relaxed)
-                              + enc3_inc,
-                          now);
+            const int ticks
+                = params.decay_ticks[cur_mode][key].load(
+                      std::memory_order_relaxed)
+                  + enc3_inc;
+            bowls::ForSelectedOrAllModeKeys(
+                key, shift, [&](int target_key) {
+                    SetDecayTicks(cur_mode, target_key, ticks, now);
+                });
             ShowOverlay(Overlay::Decay, now); // also at the end stops
         }
         else
@@ -1753,11 +1764,14 @@ void ApplyControls()
             // Two detent ticks per profile step; applies at the next
             // strike/selection, like tuning.
             const int step = SectionStep(profile_sel_acc, enc3_inc);
-            SetProfileTicks(cur_mode, key,
-                            params.profile_ticks[cur_mode][key].load(
-                                std::memory_order_relaxed)
-                                + step,
-                            now);
+            const int profile
+                = params.profile_ticks[cur_mode][key].load(
+                      std::memory_order_relaxed)
+                  + step;
+            bowls::ForSelectedOrAllModeKeys(
+                key, shift, [&](int target_key) {
+                    SetProfileTicks(cur_mode, target_key, profile, now);
+                });
             ShowOverlay(Overlay::Character, now);
         }
     }
@@ -2153,7 +2167,7 @@ void DrawPanBar(int ticks, uint8_t red, uint8_t green, uint8_t blue)
                                blue);
 }
 
-/** Logarithmic 40-10,000 Hz frequency position across the white keys. */
+/** Logarithmic 0-10,000 Hz frequency position across the white keys. */
 void DrawPitchBar(float pitch_hz)
 {
     const int lit = bowls::PitchLedIndex(pitch_hz, 15) + 1;

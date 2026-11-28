@@ -8,9 +8,9 @@ reverb, and SD-card recording/playback.
 
 | Control | Action |
 |---|---|
-| Encoder 1 | Press to change page. Page 1: selected bowl volume; page 2: pan; page 3: fundamental frequency (shift turn for fine tuning). |
-| Encoder 2 | Press to change page. Page 1: selected bowl brightness; page 2: selected bowl's added rhythmic beating (red LED). |
-| Encoder 3 | Press to change page. Page 1: selected bowl decay; page 2: resonance profile. |
+| Encoder 1 | Press to change page. Page 1: bowl volume; page 2: pan; pages 3 and 4: coarse/fine fundamental tuning. |
+| Encoder 2 | Press to change page. Page 1: bowl brightness; page 2: added rhythmic beating (red LED). |
+| Encoder 3 | Press to change page. Page 1: bowl decay; page 2: resonance profile. |
 | Encoder 4 | Press to change page. Page 1: strike hardness; page 2: paired-mode shimmer. |
 | Transport wheel | Rims the active wheel set. Clockwise adds friction texture; counter-clockwise gives a clean sustained tone. |
 | Volume encoder | Press to select master volume or reverb mix; on the reverb page, SHIFT+turn adjusts decay from 1–20 seconds. |
@@ -20,10 +20,14 @@ reverb, and SD-card recording/playback.
 | PLAY | In Strikes, toggles the strike latch; SHIFT+PLAY changes its pattern. Hold for 2 s to enter or exit playback. |
 | LOOP | Toggles the Rimming note latch. Hold with PLAY to arm or stop recording. |
 
-Encoder 1 selects the key being edited. Per-key settings are independent
-for every key in each mode. The encoder bars appear briefly after a turn;
+Encoder 1 selects the key being edited. Hold SHIFT while turning Encoder
+1 on bowl volume, Encoder 2 on brightness or beating, or Encoder 3 on
+decay or character to set that value on all 25 keys in the active mode to
+the selected bowl's resulting value. This does not affect pan or tuning.
+Otherwise, per-key settings are independent for every key in each mode.
+The encoder bars appear briefly after a turn;
 with no bar displayed, held keys and ringing voices show the current play
-state. The pan bar's center key turns green at the center detent; page 3's
+state. The pan bar's center key turns green at the center detent; page 4's
 fine-tuning bar keeps the starting pitch at the green center key and adds
 one cyan key per Hz of adjustment, up to seven keys in either direction.
 While fine tuning is active, SHIFT+white keys play notes instead of
@@ -60,10 +64,10 @@ Each per-key setting is stored as three arrays of 25 values (`strikes`,
 `rimming`, `split`), ordered from C3 to C5. To edit a file, save the
 slot, power off, edit the JSON, safely eject the card, and reboot.
 
-Encoder 1 Page 3 tunes a key's fundamental from 40 to 10,000 Hz. Turn
-changes it by about 1%; SHIFT+turn changes it by 1 Hz. The new pitch
-applies when the bowl is next struck, started as a pad, or selected for
-rimming. The panel and preset JSON are the tuning controls.
+Encoder 1 Page 3 tunes a key's fundamental from 0 to 10,000 Hz; Page 4
+provides 1 Hz fine steps. At 0 Hz the key is muted. The new pitch applies
+when the bowl is next struck, started as a pad, or selected for rimming.
+The panel and preset JSON are the tuning controls.
 
 Example factory tunings are in [`code/state examples/`](code/state%20examples/).
 The resonance profiles are Temple, Deep, Bright, Wide, and Thin.

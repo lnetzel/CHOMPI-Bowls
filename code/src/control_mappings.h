@@ -94,6 +94,20 @@ inline float AdjustPitchHz(float pitch_hz, int detents, bool fine)
     return pitch_hz;
 }
 
+template <typename Apply>
+inline void ForSelectedOrAllModeKeys(int selected_key,
+                                     bool all_keys,
+                                     Apply apply)
+{
+    if(all_keys)
+    {
+        for(int key = 0; key < kKeyCount; ++key)
+            apply(key);
+    }
+    else if(selected_key >= 0 && selected_key < kKeyCount)
+        apply(selected_key);
+}
+
 inline int PitchLedIndex(float pitch_hz, int led_count)
 {
     if(led_count <= 1)
@@ -102,8 +116,9 @@ inline int PitchLedIndex(float pitch_hz, int led_count)
         pitch_hz = kMinPitchHz;
     if(pitch_hz > kMaxPitchHz)
         pitch_hz = kMaxPitchHz;
-    const float position
-        = logf(pitch_hz / kMinPitchHz) / logf(kMaxPitchHz / kMinPitchHz);
+    const float position = logf((pitch_hz + 1.0f) / (kMinPitchHz + 1.0f))
+                           / logf((kMaxPitchHz + 1.0f)
+                                  / (kMinPitchHz + 1.0f));
     const int index = static_cast<int>(
         floorf(position * static_cast<float>(led_count - 1) + 0.5f));
     return index < 0 ? 0 : (index >= led_count ? led_count - 1 : index);

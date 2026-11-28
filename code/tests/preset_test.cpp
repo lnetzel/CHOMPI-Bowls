@@ -701,7 +701,7 @@ int main()
                 ok = false;
         }
         const char* invalid_first[] = {"\"100\"", "null", "true", "1e9999",
-                                       "39.999", "10000.001", "1e"};
+                                       "-0.001", "10000.001", "1e"};
         for(const char* first : invalid_first)
         {
             std::memcpy(doc, buf, len + 1);

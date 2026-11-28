@@ -115,17 +115,40 @@ void TestMappings()
           "M1c direct pitches preserve mode and Split-key independence",
           "");
 
-    Check(bowls::AdjustPitchHz(40.0f, 1, false) == 41.0f
+    Check(bowls::AdjustPitchHz(0.0f, -1, false) == 0.0f
+              && bowls::AdjustPitchHz(1.0f, -1, false) == 0.0f
+              && bowls::AdjustPitchHz(0.0f, 1, false) == 1.0f
+              && bowls::AdjustPitchHz(40.0f, 1, false) == 41.0f
               && bowls::AdjustPitchHz(100.0f, 1, false) == 101.0f
               && bowls::AdjustPitchHz(1000.0f, 1, false) == 1010.0f
               && bowls::AdjustPitchHz(10000.0f, 1, false) == 10000.0f
-              && bowls::AdjustPitchHz(40.0f, -1, false) == 40.0f
               && bowls::AdjustPitchHz(1000.0f, -1, false) == 990.0f,
-          "M1d coarse tuning is ~1% with bounded endpoints", "");
-    Check(bowls::AdjustPitchHz(40.0f, 1, true) == 41.0f
+          "M1d coarse tuning is ~1% with 0-10,000 Hz bounds", "");
+    Check(bowls::AdjustPitchHz(1.0f, -1, true) == 0.0f
+              && bowls::AdjustPitchHz(0.0f, -1, true) == 0.0f
+              && bowls::AdjustPitchHz(0.0f, 1, true) == 1.0f
+              && bowls::AdjustPitchHz(40.0f, 1, true) == 41.0f
               && bowls::AdjustPitchHz(10000.0f, -1, true) == 9999.0f
               && bowls::AdjustPitchHz(1000.0f, 2, true) == 1002.0f,
           "M1e fine tuning is exactly 1 Hz per detent", "");
+
+    int selected_calls = 0;
+    int selected_key_seen = -1;
+    bowls::ForSelectedOrAllModeKeys(7, false, [&](int key) {
+        ++selected_calls;
+        selected_key_seen = key;
+    });
+    int all_key_calls[bowls::kKeyCount] = {};
+    bowls::ForSelectedOrAllModeKeys(7, true, [&](int key) {
+        if(key >= 0 && key < bowls::kKeyCount)
+            ++all_key_calls[key];
+    });
+    bool every_key_once = true;
+    for(int key = 0; key < bowls::kKeyCount; ++key)
+        every_key_once = every_key_once && all_key_calls[key] == 1;
+    Check(selected_calls == 1 && selected_key_seen == 7 && every_key_once,
+          "M1e SHIFT targets every key in the active mode", "");
+
     Check(bowls::AdjustStrikeArpeggioRateTenthsHz(30, 1) == 31
               && bowls::AdjustStrikeArpeggioRateTenthsHz(30, -1) == 29
               && bowls::AdjustStrikeArpeggioRateTenthsHz(100, 1) == 100
@@ -134,13 +157,13 @@ void TestMappings()
               && bowls::StrikeArpeggioIntervalMs(1) == 10000,
           "M1f Strike arpeggio rate spans 0.1-10 Hz and clamps", "");
 
-    bool led_ordered = bowls::PitchLedIndex(40.0f, 15) == 0
+    bool led_ordered = bowls::PitchLedIndex(0.0f, 15) == 0
                        && bowls::PitchLedIndex(10000.0f, 15) == 14;
     int previous_led = -1;
     for(int i = 0; i <= 100; ++i)
     {
-        const float pitch
-            = 40.0f * powf(250.0f, static_cast<float>(i) / 100.0f);
+        const float pitch = powf(10001.0f, static_cast<float>(i) / 100.0f)
+                            - 1.0f;
         const int led = bowls::PitchLedIndex(pitch, 15);
         if(led < previous_led)
             led_ordered = false;
