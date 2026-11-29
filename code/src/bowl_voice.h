@@ -24,6 +24,8 @@ class BowlVoice
         fs_            = sample_rate;
         profile_       = 0;
         decay_mult_    = 1.0f;
+        decay_target_mult_ = 1.0f;
+        decay_change_pending_ = false;
         shimmer_mult_  = 1.0f;
         shimmer_target_mult_ = 1.0f;
         shimmer_change_pending_ = false;
@@ -165,16 +167,34 @@ class BowlVoice
     void SetDecayMult(float mult)
     {
         mult = ClampDecayMult(mult);
+        decay_target_mult_ = mult;
+        decay_change_pending_ = false;
         if(mult == decay_mult_)
             return;
         decay_mult_ = mult;
         UpdateCoeffs();
     }
 
+    void QueueDecayMult(float mult)
+    {
+        decay_target_mult_ = ClampDecayMult(mult);
+        decay_change_pending_ = decay_target_mult_ != decay_mult_;
+    }
+
+    bool DecayChangePending() const { return decay_change_pending_; }
+
+    void ApplyPendingDecay()
+    {
+        if(decay_change_pending_)
+            SetDecayMult(decay_target_mult_);
+    }
+
     /** Stage decay for an excitation that immediately recomputes coefficients. */
     void SetDecayMultForNextExcitation(float mult)
     {
         decay_mult_ = ClampDecayMult(mult);
+        decay_target_mult_ = decay_mult_;
+        decay_change_pending_ = false;
     }
 
     /** Paired-mode detune multiplier (0..2). Defer changes until the voice
@@ -874,14 +894,22 @@ class BowlVoice
         const float det = p.detune_hz[m] * det_scale * shimmer_mult_
                           * detune_jitter_ * wander_[m];
         const float t60 = p.t60_s[m] * decay_mult_;
-        const float ra = SetResonator(res_[2 * m], f0, t60);
-        const float rb = SetResonator(res_[2 * m + 1], f0 + det, t60);
+        const float fb = f0 + det;
+        const bool a_in_band = f0 >= 20.0f && f0 <= 0.45f * fs_;
+        const bool b_in_band = fb >= 20.0f && fb <= 0.45f * fs_;
+        const float decay
+            = t60 > 0.0f && (a_in_band || b_in_band)
+                  ? expf(-6.907755f / (t60 * fs_)) : 0.0f;
+        const float ra = SetResonator(
+            res_[2 * m], f0, decay, cos_a_[m], sin_a_[m]);
+        const float rb = SetResonator(
+            res_[2 * m + 1], fb, decay, cos_b_[m], sin_b_[m]);
         wander_applied_[m] = wander_[m];
 
         // Pair input gain: sin(w) equalizes the impulse-response
         // peak across modes (a two-pole resonator's response peaks
         // at ~g / sin(w)); 0 for a muted (above-Nyquist) resonator.
-        pair_in_[m] = PairInputGain(f0);
+        pair_in_[m] = ra > 0.0f ? sin_a_[m] : PairInputGain(f0);
         pair_enabled_[m] = ra > 0.0f || rb > 0.0f || pair_in_[m] != 0.0f;
         if(!pair_enabled_[m])
         {
@@ -898,34 +926,12 @@ class BowlVoice
         // the same Decay-knob law as broadband friction noise - and
         // stays bounded at the longest decays. Muted (above-band)
         // members get zero drive and no rotation.
-        if(ra > 0.0f)
-        {
-            const float w = 2.0f * kPi * f0 / fs_;
-            cos_a_[m] = cosf(w);
-            sin_a_[m] = sinf(w);
-            clean_amp_a_[m] = kCleanDrive * sqrtf(1.0f - ra)
-                              * pair_in_[m] * rub_weight_[m];
-        }
-        else
-        {
-            cos_a_[m]       = 1.0f;
-            sin_a_[m]       = 0.0f;
-            clean_amp_a_[m] = 0.0f;
-        }
-        if(rb > 0.0f)
-        {
-            const float w = 2.0f * kPi * (f0 + det) / fs_;
-            cos_b_[m] = cosf(w);
-            sin_b_[m] = sinf(w);
-            clean_amp_b_[m] = kCleanDrive * sqrtf(1.0f - rb)
-                              * pair_in_[m] * rub_weight_[m];
-        }
-        else
-        {
-            cos_b_[m]       = 1.0f;
-            sin_b_[m]       = 0.0f;
-            clean_amp_b_[m] = 0.0f;
-        }
+        const float clean_amp = decay > 0.0f
+                                    ? kCleanDrive * sqrtf(1.0f - decay)
+                                          * pair_in_[m] * rub_weight_[m]
+                                    : 0.0f;
+        clean_amp_a_[m] = ra > 0.0f ? clean_amp : 0.0f;
+        clean_amp_b_[m] = rb > 0.0f ? clean_amp : 0.0f;
 
         // Stereo: A slightly left, B slightly right; higher modes
         // wider; the fundamental pair stays near-centre. kVoiceGain
@@ -1022,18 +1028,22 @@ class BowlVoice
 
     /** Set a resonator's coefficients; returns the pole radius r (0
      *  when muted) for the clean-drive normalization. */
-    float SetResonator(Resonator& r, float freq, float t60)
+    float SetResonator(Resonator& r, float freq, float decay,
+                       float& cosine, float& sine)
     {
-        if(freq < 20.0f || freq > 0.45f * fs_ || t60 <= 0.0f)
+        if(freq < 20.0f || freq > 0.45f * fs_ || decay <= 0.0f)
         {
             // Above-Nyquist (high modes of the highest bowls) or
             // degenerate: keep the resonator silent.
             r.c1 = r.c2 = 0.0f;
+            cosine = 1.0f;
+            sine = 0.0f;
             return 0.0f;
         }
-        const float rad   = 2.0f * kPi * freq / fs_;
-        const float decay = expf(-6.907755f / (t60 * fs_));
-        r.c1 = 2.0f * decay * cosf(rad);
+        const float rad = 2.0f * kPi * freq / fs_;
+        cosine = cosf(rad);
+        sine = sinf(rad);
+        r.c1 = 2.0f * decay * cosine;
         r.c2 = decay * decay;
         return decay;
     }
@@ -1058,6 +1068,8 @@ class BowlVoice
     float     fs_            = 48000.0f;
     int       profile_       = 0;
     float     decay_mult_    = 1.0f;
+    float     decay_target_mult_ = 1.0f;
+    bool      decay_change_pending_ = false;
     float     shimmer_mult_  = 1.0f;
     float     shimmer_target_mult_ = 1.0f;
     bool      shimmer_change_pending_ = false;
@@ -1145,5 +1157,20 @@ class BowlVoice
     float clean_amp_a_[kPairs]; // decay-normalized per-mode drive
     float clean_amp_b_[kPairs];
 };
+
+// Bound coefficient work to one voice per block and avoid starving later voices.
+inline void ApplyOnePendingDecay(BowlVoice* voices, size_t count, size_t& next)
+{
+    for(size_t offset = 0; offset < count; ++offset)
+    {
+        const size_t index = (next + offset) % count;
+        if(voices[index].DecayChangePending())
+        {
+            voices[index].ApplyPendingDecay();
+            next = (index + 1) % count;
+            return;
+        }
+    }
+}
 
 } // namespace bowls

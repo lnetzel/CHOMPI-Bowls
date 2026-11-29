@@ -3,5 +3,10 @@ code/src/build/
 *.elf
 *.map
 
+code/src/build-audio-diag/
+*.bin
+*.elf
+*.map
+
 # Vendored libraries (libDaisy, DaisySP, coreJSON)
 code/libs/

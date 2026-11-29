@@ -8,6 +8,61 @@
 namespace bowls
 {
 
+namespace detail
+{
+class ReverbModulation
+{
+  public:
+    void Init(float sample_rate)
+    {
+        phase_ = 0.0f;
+        increment_ = kTwoPi * 2.6f / sample_rate;
+        step_sin_ = sinf(increment_);
+        step_cos_ = cosf(increment_);
+        sine_ = 0.0f;
+        cosine_ = 1.0f;
+        samples_until_sync_ = 16;
+        base_ = sample_rate * 0.0015f;
+        depth_ = sample_rate * 0.0005f;
+    }
+
+    void Next(float& left_delay, float& right_delay)
+    {
+        left_delay = base_ + depth_ * sine_;
+        right_delay = base_ - depth_ * sine_;
+
+        phase_ += increment_;
+        if(phase_ >= kTwoPi)
+            phase_ -= kTwoPi;
+        // Re-anchor the recurrence to the original phase to bound drift.
+        if(--samples_until_sync_ == 0)
+        {
+            sine_ = sinf(phase_);
+            cosine_ = cosf(phase_);
+            samples_until_sync_ = 16;
+        }
+        else
+        {
+            const float sine = sine_ * step_cos_ + cosine_ * step_sin_;
+            cosine_ = cosine_ * step_cos_ - sine_ * step_sin_;
+            sine_ = sine;
+        }
+    }
+
+  private:
+    static constexpr float kTwoPi = 6.28318530717958647692f;
+    float phase_;
+    float increment_;
+    float step_sin_;
+    float step_cos_;
+    float sine_;
+    float cosine_;
+    float base_;
+    float depth_;
+    int samples_until_sync_;
+};
+} // namespace detail
+
 class BowlReverb
 {
   public:
@@ -34,11 +89,9 @@ class BowlReverb
         predelay_samples_ = predelay_samples;
         predelay_write_ = 0;
         mod_write_ = 0;
-        mod_phase_ = 0.0f;
+        modulation_.Init(sample_rate);
         impact_damping_ = 0.0f;
         decay_ticks_ = -1;
-        mod_phase_increment_
-            = kTwoPi * kModulationRateHz / sample_rate;
         const float damping_rate
             = kTwoPi * kImpactDampedCutoffHz / sample_rate;
         impact_filter_coeff_ = 1.0f - expf(-damping_rate);
@@ -110,19 +163,12 @@ class BowlReverb
 
         mod_l_[mod_write_] = wet_l;
         mod_r_[mod_write_] = wet_r;
-        const float phase_offset = 3.14159265358979323846f;
-        const float left_delay
-            = ModulationDelaySamples(mod_phase_);
-        const float right_delay
-            = ModulationDelaySamples(mod_phase_ + phase_offset);
+        float left_delay, right_delay;
+        modulation_.Next(left_delay, right_delay);
         *out_l = ReadModulated(mod_l_, left_delay);
         *out_r = ReadModulated(mod_r_, right_delay);
         if(++mod_write_ >= kModBufferSamples)
             mod_write_ = 0;
-
-        mod_phase_ += mod_phase_increment_;
-        if(mod_phase_ >= kTwoPi)
-            mod_phase_ -= kTwoPi;
         return status;
     }
 
@@ -130,9 +176,6 @@ class BowlReverb
     static constexpr int kMaxPredelaySamples = 2048;
     static constexpr int kModBufferSamples = 256;
     static constexpr float kTwoPi = 6.28318530717958647692f;
-    static constexpr float kModulationRateHz = 2.6f;
-    static constexpr float kModulationBaseDelayMs = 1.5f;
-    static constexpr float kModulationDepthMs = 0.5f;
     static constexpr float kMeanDelaySamples = 3015.5f;
     static constexpr float kImpactDampedCutoffHz = 2200.0f;
     static constexpr float kImpactReleaseSeconds = 0.14f;
@@ -178,14 +221,6 @@ class BowlReverb
         float y2_;
     };
 
-    float ModulationDelaySamples(float phase) const
-    {
-        const float base
-            = sample_rate_ * (kModulationBaseDelayMs * 0.001f);
-        const float depth = sample_rate_ * (kModulationDepthMs * 0.001f);
-        return base + depth * sinf(phase);
-    }
-
     float ReadModulated(const float* buffer, float delay_samples) const
     {
         float position = static_cast<float>(mod_write_) - delay_samples;
@@ -219,8 +254,7 @@ class BowlReverb
     float impact_lp1_r_;
     float impact_lp2_r_;
     float sample_rate_;
-    float mod_phase_;
-    float mod_phase_increment_;
+    detail::ReverbModulation modulation_;
     float impact_damping_;
     float impact_filter_coeff_;
     float impact_release_coeff_;

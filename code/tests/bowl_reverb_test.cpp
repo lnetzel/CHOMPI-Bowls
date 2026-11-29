@@ -170,10 +170,46 @@ float ImpactToneRms(bool dampened, float frequency)
     return count == 0 ? 0.0f
                       : sqrtf(static_cast<float>(energy / (2 * count)));
 }
+
+bool ModulationMatchesOriginal(float sample_rate)
+{
+    constexpr float two_pi = 6.28318530717958647692f;
+    constexpr float pi = 3.14159265358979323846f;
+    const float increment = two_pi * 2.6f / sample_rate;
+    const float base = sample_rate * (1.5f * 0.001f);
+    const float depth = sample_rate * (0.5f * 0.001f);
+    bowls::detail::ReverbModulation modulation;
+    modulation.Init(sample_rate);
+    float phase = 0.0f;
+    float max_error = 0.0f;
+    for(int i = 0; i < 2000000; ++i)
+    {
+        float left, right;
+        modulation.Next(left, right);
+        const float left_error = std::fabs(left - (base + depth * sinf(phase)));
+        const float right_error
+            = std::fabs(right - (base + depth * sinf(phase + pi)));
+        if(left_error > max_error)
+            max_error = left_error;
+        if(right_error > max_error)
+            max_error = right_error;
+        phase += increment;
+        if(phase >= two_pi)
+            phase -= two_pi;
+    }
+    std::printf("modulation at %.0f Hz: max error %.8f samples\n",
+                sample_rate, max_error);
+    return max_error < 0.0002f;
+}
 } // namespace
 
 int main()
 {
+    const bool modulation_48k = ModulationMatchesOriginal(48000.0f);
+    const bool modulation_96k = ModulationMatchesOriginal(96000.0f);
+    Check(modulation_48k && modulation_96k,
+          "stereo modulation matches original over time");
+
     Check(bowls::BowlReverb::DecaySecondsForTicks(0) == 1.0f
               && bowls::BowlReverb::DecaySecondsForTicks(32) == 20.0f
               && std::fabs(

@@ -711,6 +711,55 @@ void S16_StagedExcitationSetup()
           "S16 staged strike/steal setup is sample-identical", detail);
 }
 
+void S17_DeferredDecayUpdates()
+{
+    bowls::BowlVoice voices[3];
+    for(auto& voice : voices)
+    {
+        FreshVoice(voice);
+        voice.Strike(130.81f, 0.75f, 1.0f, 1.0f);
+    }
+
+    bowls::BowlVoice expected = voices[0];
+    expected.SetDecayMult(2.4f);
+    voices[0].QueueDecayMult(1.2f);
+    voices[0].QueueDecayMult(2.4f);
+    voices[1].QueueDecayMult(2.0f);
+    voices[2].QueueDecayMult(2.0f);
+    size_t next = 0;
+    bowls::ApplyOnePendingDecay(voices, 3, next);
+    bool ok = !voices[0].DecayChangePending()
+              && voices[1].DecayChangePending()
+              && voices[2].DecayChangePending();
+    std::vector<float> actual_render, expected_render;
+    Render(voices[0], 0.05, &actual_render);
+    Render(expected, 0.05, &expected_render);
+    ok = ok && actual_render == expected_render;
+
+    voices[0].QueueDecayMult(1.5f);
+    bowls::ApplyOnePendingDecay(voices, 3, next);
+    bowls::ApplyOnePendingDecay(voices, 3, next);
+    ok = ok && voices[0].DecayChangePending()
+         && !voices[1].DecayChangePending()
+         && !voices[2].DecayChangePending();
+    bowls::ApplyOnePendingDecay(voices, 3, next);
+    ok = ok && !voices[0].DecayChangePending();
+
+    voices[0].QueueDecayMult(3.0f);
+    voices[0].SetDecayMultForNextExcitation(0.25f);
+    ok = ok && !voices[0].DecayChangePending();
+    expected = voices[0];
+    voices[0].Strike(220.0f, 0.75f, 1.0f, 1.0f);
+    expected.Strike(220.0f, 0.75f, 1.0f, 1.0f);
+    bowls::ApplyOnePendingDecay(voices, 3, next);
+    actual_render.clear();
+    expected_render.clear();
+    Render(voices[0], 0.05, &actual_render);
+    Render(expected, 0.05, &expected_render);
+    ok = ok && actual_render == expected_render;
+    Check(ok, "S17 deferred decay is fair and preserves voice reuse", "");
+}
+
 } // namespace
 
 int main()
@@ -732,6 +781,7 @@ int main()
     S14_HighRegisterAttackBuildsResonantBody();
     S15_MutedModeRetune();
     S16_StagedExcitationSetup();
+    S17_DeferredDecayUpdates();
     std::printf(g_failures == 0 ? "\nALL STRIKE TESTS PASSED\n"
                                 : "\n%d STRIKE TEST(S) FAILED\n",
                 g_failures);

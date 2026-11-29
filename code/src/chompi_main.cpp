@@ -535,14 +535,17 @@ void SetBrightnessTicks(int m, int key, int ticks, uint32_t now)
                      [&](int v) { voices[v].SetBrightness(bnorm); });
 }
 
-void SetDecayTicks(int m, int key, int ticks, uint32_t now)
+void SetDecayTicks(int m, int key, int ticks, uint32_t now, float mult)
 {
     if(!StoreTicks(params.decay_ticks[m][key], ticks, now))
         return;
-    const float mult = DecayMultTicks(
-        params.decay_ticks[m][key].load(std::memory_order_relaxed));
     ForVoiceIdentity(m, key,
-                     [&](int v) { voices[v].SetDecayMult(mult); });
+                     [&](int v) { voices[v].QueueDecayMult(mult); });
+}
+
+void SetDecayTicks(int m, int key, int ticks, uint32_t now)
+{
+    SetDecayTicks(m, key, ticks, now, DecayMultTicks(ticks));
 }
 
 void SetBeatTicks(int m, int key, int ticks, uint32_t now)
@@ -1753,9 +1756,10 @@ void ApplyControls()
                 = params.decay_ticks[cur_mode][key].load(
                       std::memory_order_relaxed)
                   + enc3_inc;
+            const float mult = DecayMultTicks(ticks);
             bowls::ForSelectedOrAllModeKeys(
                 key, shift, [&](int target_key) {
-                    SetDecayTicks(cur_mode, target_key, ticks, now);
+                    SetDecayTicks(cur_mode, target_key, ticks, now, mult);
                 });
             ShowOverlay(Overlay::Decay, now); // also at the end stops
         }
@@ -2009,6 +2013,8 @@ void AudioCallback(AudioHandle::InputBuffer  in,
 
     hw.ProcessControls();
     ApplyControls();
+    static size_t next_decay_voice = 0;
+    bowls::ApplyOnePendingDecay(voices, kVoiceCount, next_decay_voice);
 
     float mix_l[kBlockSize];
     float mix_r[kBlockSize];
@@ -2976,7 +2982,7 @@ void ApplyPreset(const chompi::BowlsPreset& p, bool boot)
         voices[v].SetBrightness(bowls::BrightnessFromTicks(
             params.brightness_ticks[mode][key].load(
                 std::memory_order_relaxed)));
-        voices[v].SetDecayMult(DecayMultTicks(
+        voices[v].QueueDecayMult(DecayMultTicks(
             params.decay_ticks[mode][key].load(std::memory_order_relaxed)));
         voices[v].SetPan(PanNormTicks(
             params.pan_ticks[mode][key].load(std::memory_order_relaxed)));
