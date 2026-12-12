@@ -777,7 +777,7 @@ void RetriggerLatchedStrikes()
     static bowls::StrikeArpeggioMode previous_mode
         = bowls::StrikeArpeggioMode::kDurationLoop;
     static uint32_t previous_mask = 0;
-    static uint32_t next_strike_at = 0;
+    static bowls::StrikeArpeggioTimer arpeggio_timer;
     static int sequence_position = 0;
     if(!play_modes.StrikeLatchEnabled())
     {
@@ -801,6 +801,13 @@ void RetriggerLatchedStrikes()
         }
 
         const uint32_t now = System::GetNow();
+        const uint32_t interval_us
+            = midi_clock_active_
+                  ? 1000u * bowls::StrikeArpeggioClockIntervalMs(
+                                midi_clock_pulse_period_ms_,
+                                strike_arpeggio_clock_divider_ticks)
+                  : bowls::StrikeArpeggioIntervalUs(
+                        strike_arpeggio_rate_tenths_hz);
         if(!arpeggio_active || previous_mode != arpeggio_mode
            || previous_mask != mask)
         {
@@ -808,10 +815,12 @@ void RetriggerLatchedStrikes()
             previous_mode = arpeggio_mode;
             previous_mask = mask;
             sequence_position = 0;
-            next_strike_at = now;
+            arpeggio_timer.Reset(now);
         }
-        if(static_cast<int32_t>(now - next_strike_at) < 0)
+        else if(!arpeggio_timer.Ready(now, interval_us))
             return;
+        else
+            arpeggio_timer.Advance(now, interval_us);
 
         const int key
             = arpeggio_mode == bowls::StrikeArpeggioMode::kRandom
@@ -827,14 +836,6 @@ void RetriggerLatchedStrikes()
                   false, play_modes.StrikeLatchUsesMidiVelocity(key));
         strike_retrigger_flash_until_[key] = now + kStrikeRetriggerFlashMs;
         sequence_position = (sequence_position + 1) % count;
-        const uint32_t interval_ms
-            = midi_clock_active_
-                  ? bowls::StrikeArpeggioClockIntervalMs(
-                        midi_clock_pulse_period_ms_,
-                        strike_arpeggio_clock_divider_ticks)
-                  : bowls::StrikeArpeggioIntervalMs(
-                        strike_arpeggio_rate_tenths_hz);
-        next_strike_at = now + interval_ms;
         return;
     }
 

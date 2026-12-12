@@ -151,11 +151,36 @@ void TestMappings()
 
     Check(bowls::AdjustStrikeArpeggioRateTenthsHz(30, 1) == 31
               && bowls::AdjustStrikeArpeggioRateTenthsHz(30, -1) == 29
-              && bowls::AdjustStrikeArpeggioRateTenthsHz(100, 1) == 100
+              && bowls::AdjustStrikeArpeggioRateTenthsHz(300, 1) == 300
               && bowls::AdjustStrikeArpeggioRateTenthsHz(1, -1) == 1
-              && bowls::StrikeArpeggioIntervalMs(100) == 100
-              && bowls::StrikeArpeggioIntervalMs(1) == 10000,
-          "M1f Strike arpeggio rate spans 0.1-10 Hz and clamps", "");
+              && bowls::AdjustStrikeArpeggioRateTenthsHz(1, 1) == 2
+              && bowls::StrikeArpeggioIntervalUs(300) == 33333
+              && bowls::StrikeArpeggioIntervalUs(1) == 10000000,
+          "M1f Strike arpeggio rate spans 0.1-30 Hz and clamps", "");
+
+    bowls::StrikeArpeggioTimer timer;
+    timer.Reset(0);
+    Check(!timer.Ready(1000, bowls::StrikeArpeggioIntervalUs(1))
+              && timer.Ready(1000, bowls::StrikeArpeggioIntervalUs(20)),
+          "M1g accelerating an already scheduled slow strike responds", "");
+    Check(!timer.Ready(1000, bowls::StrikeArpeggioIntervalUs(5)),
+          "M1g slowing down extends the current interval", "");
+    timer.Advance(1000, bowls::StrikeArpeggioIntervalUs(20));
+    Check(!timer.Ready(1000, bowls::StrikeArpeggioIntervalUs(20)),
+          "M1g overdue rate change does not cause a strike burst", "");
+    timer.Reset(0);
+    int strikes = 0;
+    const uint32_t fast_interval = bowls::StrikeArpeggioIntervalUs(300);
+    for(uint32_t now = 1; now <= 1000; ++now)
+        if(timer.Ready(now, fast_interval))
+        {
+            ++strikes;
+            timer.Advance(now, fast_interval);
+        }
+    Check(strikes == 30, "M1h maximum averages 30 strikes per second", "");
+    timer.Reset(UINT32_MAX - 5);
+    Check(!timer.Ready(3, 10000) && timer.Ready(4, 10000),
+          "M1i arpeggio timer handles millisecond counter wrap", "");
 
     bool led_ordered = bowls::PitchLedIndex(0.0f, 15) == 0
                        && bowls::PitchLedIndex(10000.0f, 15) == 14;

@@ -39,7 +39,9 @@ selecting presets.
   SHIFT+PLAY cycles the latch's retrigger pattern: Duration Loop,
   Bottom Pair, Top Pair, Middle Pair, Up, Down, Up & Down, and Random.
   Arpeggio patterns include every latched key, even beyond the voice
-  pool; voices are reused as needed.
+  pool; voices are reused as needed. Turn the transport wheel while notes
+  are latched to adjust the free-running rate from 0.1 to 30 Hz; with MIDI
+  clock, it adjusts the number of clock pulses between strikes instead.
 - **Rimming:** Every key opens a sustained pad. The wheel adds
   direction-dependent rimming. LOOP latches notes.
 - **Split:** C3-B3 select 12 bowls for wheel rimming; C4-B4 strike those

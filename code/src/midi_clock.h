@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include "control_mappings.h"
 
 namespace bowls
 {
@@ -67,10 +68,10 @@ constexpr int kMaxArpeggioClockDivider = 480;
  *  reference tempo (one pulse is 1/24 of a quarter note). */
 inline int StrikeArpeggioClockDividerTicks(int rate_tenths_hz)
 {
-    if(rate_tenths_hz < 1)
-        rate_tenths_hz = 1;
-    if(rate_tenths_hz > 200)
-        rate_tenths_hz = 200;
+    if(rate_tenths_hz < kStrikeArpeggioMinRateTenthsHz)
+        rate_tenths_hz = kStrikeArpeggioMinRateTenthsHz;
+    if(rate_tenths_hz > kStrikeArpeggioMaxRateTenthsHz)
+        rate_tenths_hz = kStrikeArpeggioMaxRateTenthsHz;
     int ticks = (480 + rate_tenths_hz / 2) / rate_tenths_hz;
     if(ticks < kMinArpeggioClockDivider)
         ticks = kMinArpeggioClockDivider;
@@ -98,10 +99,10 @@ inline int StrikeArpeggioRateFromClockDivider(int ticks)
     if(ticks > kMaxArpeggioClockDivider)
         ticks = kMaxArpeggioClockDivider;
     int rate = (480 + ticks / 2) / ticks;
-    if(rate < 1)
-        rate = 1;
-    if(rate > 200)
-        rate = 200;
+    if(rate < kStrikeArpeggioMinRateTenthsHz)
+        rate = kStrikeArpeggioMinRateTenthsHz;
+    if(rate > kStrikeArpeggioMaxRateTenthsHz)
+        rate = kStrikeArpeggioMaxRateTenthsHz;
     return rate;
 }
 

@@ -7,7 +7,7 @@
 namespace bowls
 {
 constexpr int kStrikeArpeggioMinRateTenthsHz = 1;
-constexpr int kStrikeArpeggioMaxRateTenthsHz = 100;
+constexpr int kStrikeArpeggioMaxRateTenthsHz = 300;
 constexpr int kStrikeArpeggioDefaultRateTenthsHz = 30;
 
 inline int AdjustStrikeArpeggioRateTenthsHz(int rate_tenths_hz, int detents)
@@ -21,14 +21,37 @@ inline int AdjustStrikeArpeggioRateTenthsHz(int rate_tenths_hz, int detents)
     return static_cast<int>(adjusted);
 }
 
-inline uint32_t StrikeArpeggioIntervalMs(int rate_tenths_hz)
+inline uint32_t StrikeArpeggioIntervalUs(int rate_tenths_hz)
 {
     if(rate_tenths_hz < kStrikeArpeggioMinRateTenthsHz)
         rate_tenths_hz = kStrikeArpeggioMinRateTenthsHz;
     if(rate_tenths_hz > kStrikeArpeggioMaxRateTenthsHz)
         rate_tenths_hz = kStrikeArpeggioMaxRateTenthsHz;
-    return 10000u / static_cast<uint32_t>(rate_tenths_hz);
+    return 10000000u / static_cast<uint32_t>(rate_tenths_hz);
 }
+
+class StrikeArpeggioTimer
+{
+  public:
+    void Reset(uint32_t now_ms) { last_strike_us_ = now_ms * 1000u; }
+
+    bool Ready(uint32_t now_ms, uint32_t interval_us) const
+    {
+        return now_ms * 1000u - last_strike_us_ >= interval_us;
+    }
+
+    void Advance(uint32_t now_ms, uint32_t interval_us)
+    {
+        const uint32_t now_us = now_ms * 1000u;
+        if(now_us - last_strike_us_ >= interval_us * 2u)
+            last_strike_us_ = now_us;
+        else
+            last_strike_us_ += interval_us;
+    }
+
+  private:
+    uint32_t last_strike_us_ = 0;
+};
 
 inline float MidiVelocityToGain(int velocity)
 {

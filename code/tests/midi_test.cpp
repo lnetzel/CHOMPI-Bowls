@@ -66,6 +66,17 @@ void TestMidiClock()
          && bowls::StrikeArpeggioRateFromClockDivider(divider) == 30
          && bowls::StrikeArpeggioClockIntervalMs(20.8333f, divider) == 333;
     Check(ok, "T0 MIDI clock tempo and pulse dividers", "");
+    Check(bowls::StrikeArpeggioClockDividerTicks(300) == 2
+              && bowls::StrikeArpeggioRateFromClockDivider(2) == 240
+              && bowls::AdjustStrikeArpeggioClockDivider(480, 1) == 479,
+          "T0a MIDI clock range and recovery from slowest divider", "");
+    bowls::StrikeArpeggioTimer timer;
+    timer.Reset(0);
+    Check(!timer.Ready(1000, 1000u * bowls::StrikeArpeggioClockIntervalMs(
+                                          20.8333f, 480))
+              && timer.Ready(1000, 1000u * bowls::StrikeArpeggioClockIntervalMs(
+                                               20.8333f, 24)),
+          "T0b MIDI divider changes update the pending strike", "");
 }
 
 // -- T1: mapping and conversions -----------------------------------------
